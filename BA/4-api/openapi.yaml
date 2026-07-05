@@ -1,0 +1,602 @@
+openapi: 3.0.3
+info:
+  title: Картинг-центр Апекс — API клиента
+  version: 1.0.0
+  description: |
+    API для мобильного клиентского приложения картинг-центра «Апекс». Включает работу со слотами, бронированиями, профилем клиента, push-устройствами и аналитикой.
+servers:
+  - url: https://api.apex-karting.ru/v1
+paths:
+  /auth/login:
+    post:
+      summary: Запросить вход по телефону
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  example: "+79001234567"
+      responses:
+        '200':
+          description: OTP token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  otp_token:
+                    type: string
+                  expires_in:
+                    type: integer
+                    example: 300
+  /auth/verify:
+    post:
+      summary: Подтвердить код и получить access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                otp_token:
+                  type: string
+                code:
+                  type: string
+                  example: "123456"
+      responses:
+        '200':
+          description: Access token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  expires_in:
+                    type: integer
+                    example: 3600
+                  client:
+                    $ref: '#/components/schemas/Client'
+  /clients/me:
+    get:
+      summary: Получить профиль текущего клиента
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+  /track-configs:
+    get:
+      summary: Список конфигураций трасс
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrackConfig'
+  /marshals:
+    get:
+      summary: Список маршалов
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Marshal'
+  /slots:
+    get:
+      summary: Список слотов
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: start_at
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: end_at
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: track_config_id
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - active
+              - weather_risk
+              - cancelled_by_center
+        - in: query
+          name: only_available
+          schema:
+            type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Slot'
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: integer
+                      offset:
+                        type: integer
+                      total:
+                        type: integer
+  /slots/{slot_id}:
+    get:
+      summary: Детали слота
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: slot_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Slot'
+  /bookings:
+    get:
+      summary: Список бронирований клиента
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - confirmed
+              - cancelled_free
+              - cancelled_late
+              - cancelled_by_center
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+    post:
+      summary: Создать бронь
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+  /bookings/{booking_id}:
+    get:
+      summary: Детали брони
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: booking_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+    delete:
+      summary: Отменить бронь
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: reason
+          schema:
+            type: string
+      responses:
+        '204':
+          description: No Content
+  /booking-rules:
+    get:
+      summary: Правила бронирования и отмены
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  max_group_size_per_track:
+                    type: object
+                    properties:
+                      beginner:
+                        type: integer
+                      advanced:
+                        type: integer
+                  max_group_size_per_booking:
+                    type: integer
+                  cancel_window_minutes:
+                    type: integer
+                  helmet_rental_limit_per_slot:
+                    type: integer
+  /payment-options:
+    get:
+      summary: Доступные способы оплаты
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+  /devices/push-tokens:
+    post:
+      summary: Зарегистрировать push-токен
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                platform:
+                  type: string
+                  enum:
+                    - android
+                    - ios
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+  /devices/push-tokens/{token_id}:
+    delete:
+      summary: Удалить push-токен
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: token_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+  /analytics/events:
+    post:
+      summary: Отправить события аналитики
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                events:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AnalyticsEvent'
+      responses:
+        '201':
+          description: Accepted
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Client:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+        display_name:
+          type: string
+        is_new_client:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_login_at:
+          type: string
+          format: date-time
+    TrackConfig:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        difficulty_level:
+          type: string
+          enum:
+            - beginner
+            - advanced
+        max_group_size:
+          type: integer
+        duration_minutes:
+          type: integer
+        image_url:
+          type: string
+        description:
+          type: string
+    Marshal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        photo_url:
+          type: string
+    Slot:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        start_at:
+          type: string
+          format: date-time
+        track_config:
+          $ref: '#/components/schemas/TrackConfig'
+        marshal:
+          $ref: '#/components/schemas/Marshal'
+        total_karts:
+          type: integer
+        available_karts:
+          type: integer
+        has_speed_limit_karts:
+          type: boolean
+        available_helmets:
+          type: integer
+        status:
+          type: string
+          enum:
+            - active
+            - weather_risk
+            - cancelled_by_center
+        cancellation_reason:
+          type: string
+          nullable: true
+        location:
+          type: string
+        image_url:
+          type: string
+        base_price:
+          type: number
+          format: float
+        price_components:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceComponent'
+        total_price:
+          type: number
+          format: float
+    PriceComponent:
+      type: object
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        amount:
+          type: number
+          format: float
+    BookingSeat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        gear_choice:
+          type: string
+          enum:
+            - own
+            - rental
+    Booking:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        client_id:
+          type: string
+          format: uuid
+        slot:
+          $ref: '#/components/schemas/Slot'
+        group_size:
+          type: integer
+        status:
+          type: string
+          enum:
+            - confirmed
+            - cancelled_free
+            - cancelled_late
+            - cancelled_by_center
+        total_price:
+          type: number
+          format: float
+        price_components:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceComponent'
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingSeat'
+        comment:
+          type: string
+          nullable: true
+        payment_method:
+          type: string
+          enum:
+            - offline_cash
+            - offline_transfer
+        idempotency_key:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+    CreateBookingRequest:
+      type: object
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+        group_size:
+          type: integer
+          minimum: 1
+          maximum: 5
+        seats:
+          type: array
+          items:
+            type: object
+            properties:
+              gear_choice:
+                type: string
+                enum:
+                  - own
+                  - rental
+        comment:
+          type: string
+        payment_method:
+          type: string
+          enum:
+            - offline_cash
+            - offline_transfer
+        idempotency_key:
+          type: string
+      required:
+        - slot_id
+        - group_size
+        - seats
+        - payment_method
+        - idempotency_key
+    AnalyticsEvent:
+      type: object
+      properties:
+        event_type:
+          type: string
+          enum:
+            - slot_view
+            - slot_select
+            - slot_filter
+            - booking_start
+            - booking_step_complete
+            - booking_complete
+            - booking_cancel
+            - change_group_size
+            - change_gear_choice
+            - open_slot_details
+            - open_booking_history
+        screen:
+          type: string
+        element_id:
+          type: string
+        action:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        client_id:
+          type: string
+          format: uuid
+        session_id:
+          type: string
+        metadata:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
